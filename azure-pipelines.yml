@@ -1,0 +1,54 @@
+# CI/CD - build da imagem e deploy no App Service
+trigger:
+  branches:
+    include:
+      - main
+
+variables:
+  dockerRegistryServiceConnection: 'dockerhub-unyleya'
+  azureServiceConnection: 'azure-unyleya'
+  imageRepository: 'janameira/mobead'
+  dockerfilePath: '$(Build.SourcesDirectory)/Dockerfile'
+  webAppName: 'app-unyleya-janaine'
+  tag: '$(Build.BuildId)'
+
+stages:
+  - stage: CI
+    displayName: Build e push da imagem
+    jobs:
+      - job: Build
+        displayName: Build da imagem MobEAD
+        pool:
+          name: Default
+        steps:
+          - task: Docker@2
+            displayName: Build e push para o Docker Hub
+            inputs:
+              command: buildAndPush
+              repository: $(imageRepository)
+              dockerfile: $(dockerfilePath)
+              containerRegistry: $(dockerRegistryServiceConnection)
+              tags: |
+                $(tag)
+                latest
+
+  - stage: CD
+    displayName: Deploy no App Service
+    dependsOn: CI
+    condition: succeeded()
+    jobs:
+      - deployment: Deploy
+        displayName: Implantar container no App Service
+        pool:
+          name: Default
+        environment: 'producao'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureWebAppContainer@1
+                  displayName: Atualizar o App Service com a nova imagem
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    appName: $(webAppName)
+                    containers: $(imageRepository):$(tag)
